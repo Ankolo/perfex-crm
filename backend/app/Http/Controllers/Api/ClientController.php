@@ -20,6 +20,54 @@ class ClientController extends Controller {
     public function update(Request $request, Client $client): JsonResponse { $client->update($request->all()); return response()->json($client->fresh()); }
     public function destroy(Client $client): JsonResponse { $client->delete(); return response()->json(null,204); }
     public function projects(Client $client): JsonResponse { return response()->json($client->projects()->withCount('tasks')->latest()->get()); }
-    public function invoices(Client $client): JsonResponse { return response()->json($client->invoices()->latest()->paginate(10)); }
+    public function invoices(Request $request, Client $client): JsonResponse {
+        $q = $client->invoices();
+        if ($request->status && $request->status !== 'all') {
+            $q->where('status', $request->status);
+        }
+        return response()->json($q->latest()->paginate($request->per_page ?? 10));
+    }
     public function contacts(Client $client): JsonResponse { return response()->json($client->contacts); }
+    public function statement(Request $request, Client $client): JsonResponse {
+        $q = $client->invoices()->with('payments');
+
+        if ($request->status && $request->status !== 'all') {
+            $q->where('status', $request->status);
+        }
+        if ($request->from_date) {
+            $q->whereDate('date', '>=', $request->from_date);
+        }
+        if ($request->to_date) {
+            $q->whereDate('date', '<=', $request->to_date);
+        }
+
+        $invoices = $q->latest()->get();
+
+        $totalInvoiced  = $invoices->sum('total');
+        $totalPaid      = $invoices->flatMap->payments->sum('amount');
+        $amountDue      = $totalInvoiced - $totalPaid;
+
+        $statusCounts = $client->invoices()->selectRaw('status, count(*) as count')
+            ->groupBy('status')->pluck('count', 'status');
+
+        return response()->json([
+            'client'   => $client,
+            'invoices' => $invoices,
+            'summary'  => [
+                'total_invoiced' => round($totalInvoiced, 2),
+                'total_paid'     => round($totalPaid, 2),
+                'amount_due'     => round($amountDue, 2),
+            ],
+            'status_counts' => $statusCounts,
+            'available_filters' => [
+                ['value' => 'all',       'label' => 'All'],
+                ['value' => 'unpaid',    'label' => 'Unpaid'],
+                ['value' => 'paid',      'label' => 'Paid'],
+                ['value' => 'partial',   'label' => 'Partially Paid'],
+                ['value' => 'overdue',   'label' => 'Overdue'],
+                ['value' => 'cancelled', 'label' => 'Cancelled'],
+                ['value' => 'draft',     'label' => 'Draft'],
+            ],
+        ]);
+    }
 }
