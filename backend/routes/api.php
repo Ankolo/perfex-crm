@@ -20,7 +20,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::apiResource('clients', ClientController::class);
     Route::get('/clients/{client}/projects', [ClientController::class, 'projects']);
     Route::get('/clients/{client}/invoices', [ClientController::class, 'invoices']);
-    Route::get('/clients/{client}/contacts', [ClientController::class, 'contacts']);
+    Route::get('/clients/{client}/contacts',  [ClientController::class, 'contacts']);
+    Route::get('/clients/{client}/statement', [ClientController::class, 'statement']);
     Route::apiResource('contacts', ContactController::class);
 
     Route::apiResource('projects', ProjectController::class);
